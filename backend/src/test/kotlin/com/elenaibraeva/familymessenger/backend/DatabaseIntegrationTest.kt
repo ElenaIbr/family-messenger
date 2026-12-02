@@ -160,6 +160,26 @@ class DatabaseIntegrationTest {
             )
         }
         assertEquals("23514", (failure.mostSpecificCause as java.sql.SQLException).sqlState)
+
+        flyway.target("4").load().migrate()
+        jdbcTemplate.update(
+            "UPDATE legacy_upgrade.chat_members SET last_read_message_id = ? WHERE chat_id = ? AND user_id = ?",
+            message, chat, bob,
+        )
+        flyway.target("5").load().migrate()
+        assertEquals(1, jdbcTemplate.queryForObject(
+            """
+            SELECT COUNT(*) FROM legacy_upgrade.messages AS message
+            JOIN legacy_upgrade.chat_members AS member
+              ON member.chat_id = message.chat_id AND member.last_read_message_id = message.id
+            JOIN legacy_upgrade.chats AS chat ON chat.id = message.chat_id
+            WHERE message.id = ? AND member.user_id = ? AND message.content = 'Legacy message'
+              AND message.revision = 1 AND chat.message_revision = 1
+              AND message.original_content_hash = sha256(convert_to(message.content, 'UTF8'))
+              AND message.deleted_at IS NULL AND message.reply_to_message_id IS NULL
+            """.trimIndent(),
+            Int::class.java, message, bob,
+        ))
     }
 
     private fun createUser(): UUID = UUID.randomUUID().also { id ->

@@ -3,15 +3,20 @@ package com.elenaibraeva.familymessenger.backend.chat
 import com.elenaibraeva.familymessenger.backend.message.MessageRepository
 import java.time.OffsetDateTime
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
@@ -22,12 +27,16 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -49,6 +58,9 @@ class ChatApiIntegrationTest {
 
     @Autowired
     lateinit var jsonMapper: JsonMapper
+
+    @Autowired
+    lateinit var transactionManager: PlatformTransactionManager
 
     @MockitoBean
     lateinit var jwtDecoder: JwtDecoder
@@ -309,6 +321,184 @@ class ChatApiIntegrationTest {
         expectUnread(alice, chatId, 0)
         expectUnread(bob, chatId, 1)
     }
+
+    @Test
+    fun `reply previews follow edits and deletions and retries compare the original payload`() {
+        val alice = register("Alice")
+        val bob = register("Bob")
+        val carol = register("Carol")
+        val chatId = createChat(alice, bob)
+        val otherChat = createChat(alice, carol)
+        val original = messages.save(chatId, bob, "Original")
+        val alternative = messages.save(chatId, bob, "Alternative")
+        val foreign = messages.save(otherChat, carol, "Foreign")
+        val clientId = UUID.randomUUID()
+
+        val rawId = UUID.randomUUID()
+        for (invalidTarget in listOf(rawId, foreign.id)) {
+            assertThrows(DataIntegrityViolationException::class.java) {
+                jdbc.update(
+                    """
+                    INSERT INTO messages (id, chat_id, sender_id, content, client_message_id, reply_to_message_id)
+                    VALUES (?, ?, ?, 'Invalid reply', gen_random_uuid(), ?)
+                    """.trimIndent(),
+                    rawId, chatId, alice, invalidTarget,
+                )
+            }
+        }
+
+        sendReply(alice, chatId, clientId, "Reply", foreign.id).andExpect(status().isNotFound)
+        val reply = sendReply(alice, chatId, clientId, "Reply", original.id)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.replyTo.id").value(original.id.toString()))
+            .andExpect(jsonPath("$.replyTo.senderName").value("Bob"))
+            .andExpect(jsonPath("$.replyTo.text").value("Original"))
+            .andExpect(jsonPath("$.text").value("Reply"))
+            .andReturn().response.contentAsString.let(jsonMapper::readTree)
+        val replyId = UUID.fromString(reply.path("id").asString())
+        sendReply(alice, chatId, clientId, "Reply", alternative.id).andExpect(status().isConflict)
+
+        editMessage(alice, chatId, original.id, "Unauthorized").andExpect(status().isForbidden)
+        editMessage(carol, chatId, original.id, "Unauthorized").andExpect(status().isNotFound)
+        editMessage(bob, chatId, original.id, "   ").andExpect(status().isBadRequest)
+        editMessage(bob, chatId, original.id, "x".repeat(4001)).andExpect(status().isBadRequest)
+        val edited = editMessage(bob, chatId, original.id, "Edited original")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.editedAt").isNotEmpty)
+            .andReturn().response.contentAsString.let(jsonMapper::readTree)
+        assertEquals(original.id.toString(), edited.path("id").asString())
+        assertEquals(original.createdAt.toInstant(), OffsetDateTime.parse(edited.path("createdAt").asString()).toInstant())
+        history(alice, chatId).andExpect(jsonPath("$.items[0].replyTo.text").value("Edited original"))
+        editMessage(alice, chatId, replyId, "Edited reply")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.replyTo.id").value(original.id.toString()))
+        sendReply(alice, chatId, clientId, "Edited reply", original.id).andExpect(status().isConflict)
+
+        deleteMessage(alice, chatId, original.id).andExpect(status().isForbidden)
+        deleteMessage(carol, chatId, original.id).andExpect(status().isNotFound)
+        deleteMessage(bob, chatId, original.id).andExpect(status().isNoContent)
+        val deleted = messages.findById(chatId, original.id)
+        deleteMessage(bob, chatId, original.id).andExpect(status().isNoContent)
+        assertEquals(deleted, messages.findById(chatId, original.id))
+        editMessage(bob, chatId, original.id, "Restore").andExpect(status().isConflict)
+        sendReply(alice, chatId, UUID.randomUUID(), "New reply", original.id).andExpect(status().isConflict)
+        sendReply(alice, chatId, clientId, "Reply", original.id)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.text").value("Edited reply"))
+            .andExpect(jsonPath("$.replyTo.deleted").value(true))
+            .andExpect(jsonPath("$.replyTo.text").isEmpty)
+        history(alice, chatId)
+            .andExpect(jsonPath("$.items[2].id").value(original.id.toString()))
+            .andExpect(jsonPath("$.items[2].deleted").value(true))
+            .andExpect(jsonPath("$.items[2].text").isEmpty)
+            .andExpect(jsonPath("$.items[2].content").isEmpty)
+        markRead(alice, chatId, original.id).andExpect(status().isOk)
+        deleteMessage(alice, chatId, replyId).andExpect(status().isNoContent)
+        mvc.perform(get("/api/v1/chats/{chatId}", chatId).header(HttpHeaders.AUTHORIZATION, bearer(alice)))
+            .andExpect(jsonPath("$.latestMessage.deleted").value(true))
+            .andExpect(jsonPath("$.latestMessage.content").isEmpty)
+    }
+
+    @Test
+    fun `sync pages surface old edits and tombstones independently of history`() {
+        val alice = register("Alice")
+        val bob = register("Bob")
+        val outsider = register("Outsider")
+        val chatId = createChat(alice, bob)
+        val first = messages.save(chatId, bob, "First")
+        val second = messages.save(chatId, bob, "Second")
+        val latest = messages.save(chatId, bob, "Latest")
+
+        changes(outsider, chatId, 0).andExpect(status().isNotFound)
+        changes(alice, chatId, -1).andExpect(status().isBadRequest)
+        changes(alice, chatId, 0)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items.length()").value(3))
+            .andExpect(jsonPath("$.nextCursor").value(latest.revision.toInt()))
+        editMessage(bob, chatId, first.id, "Edited first").andExpect(status().isOk)
+        deleteMessage(bob, chatId, second.id).andExpect(status().isNoContent)
+        history(alice, chatId, limit = 1).andExpect(jsonPath("$.items[0].id").value(latest.id.toString()))
+
+        val editPage = changes(alice, chatId, latest.revision, limit = 1)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.hasMore").value(true))
+            .andExpect(jsonPath("$.items[0].id").value(first.id.toString()))
+            .andExpect(jsonPath("$.items[0].text").value("Edited first"))
+            .andReturn().response.contentAsString.let(jsonMapper::readTree)
+        val deletePage = changes(alice, chatId, editPage.path("nextCursor").asLong())
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.hasMore").value(false))
+            .andExpect(jsonPath("$.items[0].id").value(second.id.toString()))
+            .andExpect(jsonPath("$.items[0].deleted").value(true))
+            .andExpect(jsonPath("$.items[0].text").isEmpty)
+            .andReturn().response.contentAsString.let(jsonMapper::readTree)
+        val cursor = deletePage.path("nextCursor").asLong()
+        changes(alice, chatId, cursor)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items").isEmpty)
+            .andExpect(jsonPath("$.nextCursor").value(cursor.toInt()))
+    }
+
+    @Test
+    fun `sync cannot pass a revision while its transaction is uncommitted`() {
+        val alice = register("Alice")
+        val bob = register("Bob")
+        val chatId = createChat(alice, bob)
+        val first = messages.save(chatId, bob, "First")
+        val second = messages.save(chatId, bob, "Second")
+        val started = CountDownLatch(1)
+        Executors.newFixedThreadPool(2).use { pool ->
+            val later = checkNotNull(TransactionTemplate(transactionManager).execute {
+                messages.edit(chatId, first.id, "Pending edit")
+                val future = pool.submit {
+                    started.countDown()
+                    editMessage(bob, chatId, second.id, "Later edit").andExpect(status().isOk)
+                }
+                assertTrue(started.await(5, TimeUnit.SECONDS))
+                assertThrows(TimeoutException::class.java) { future.get(250, TimeUnit.MILLISECONDS) }
+                pool.submit {
+                    changes(alice, chatId, second.revision)
+                        .andExpect(status().isOk)
+                        .andExpect(jsonPath("$.items").isEmpty)
+                        .andExpect(jsonPath("$.nextCursor").value(second.revision.toInt()))
+                }.get(5, TimeUnit.SECONDS)
+                future
+            })
+            later.get(10, TimeUnit.SECONDS)
+        }
+        changes(alice, chatId, second.revision)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items.length()").value(2))
+            .andExpect(jsonPath("$.items[0].text").value("Pending edit"))
+            .andExpect(jsonPath("$.items[1].text").value("Later edit"))
+    }
+
+    private fun sendReply(user: UUID, chat: UUID, clientId: UUID, text: String, replyTo: UUID): ResultActions =
+        mvc.perform(
+            post("/api/v1/chats/{chatId}/messages", chat)
+                .header(HttpHeaders.AUTHORIZATION, bearer(user))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(mapOf("clientMessageId" to clientId, "text" to text, "replyToMessageId" to replyTo)))
+        )
+
+    private fun editMessage(user: UUID, chat: UUID, message: UUID, text: String): ResultActions = mvc.perform(
+        patch("/api/v1/chats/{chatId}/messages/{messageId}", chat, message)
+            .header(HttpHeaders.AUTHORIZATION, bearer(user))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(jsonMapper.writeValueAsString(mapOf("text" to text)))
+    )
+
+    private fun deleteMessage(user: UUID, chat: UUID, message: UUID): ResultActions = mvc.perform(
+        delete("/api/v1/chats/{chatId}/messages/{messageId}", chat, message)
+            .header(HttpHeaders.AUTHORIZATION, bearer(user))
+    )
+
+    private fun changes(user: UUID, chat: UUID, cursor: Long, limit: Int = 50): ResultActions = mvc.perform(
+        get("/api/v1/chats/{chatId}/messages/changes", chat)
+            .header(HttpHeaders.AUTHORIZATION, bearer(user))
+            .param("cursor", cursor.toString())
+            .param("limit", limit.toString())
+    )
 
     private fun sendMessage(user: UUID, chat: UUID, clientId: UUID, text: String): ResultActions = mvc.perform(
         post("/api/v1/chats/{chatId}/messages", chat)

@@ -7,7 +7,20 @@ data class Message(
     val id: UUID,
     val chatId: UUID,
     val senderId: UUID,
-    val content: String,
+    val content: String?,
     val createdAt: OffsetDateTime,
-    val clientMessageId: UUID = id
+    val clientMessageId: UUID,
+    val editedAt: OffsetDateTime?,
+    val deletedAt: OffsetDateTime?,
+    val revision: Long,
+    val replyTo: ReplyPreview?,
+    val originalContentHash: String,
+)
+
+data class ReplyPreview(
+    val id: UUID,
+    val senderId: UUID,
+    val senderName: String,
+    val text: String?,
+    val deleted: Boolean,
 )

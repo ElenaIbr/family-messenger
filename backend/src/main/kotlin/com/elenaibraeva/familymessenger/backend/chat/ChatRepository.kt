@@ -1,6 +1,9 @@
 package com.elenaibraeva.familymessenger.backend.chat
 
-import com.elenaibraeva.familymessenger.backend.message.MessageResponse
+import com.elenaibraeva.familymessenger.backend.message.MESSAGE_FIELDS
+import com.elenaibraeva.familymessenger.backend.message.MESSAGE_REPLY_JOINS
+import com.elenaibraeva.familymessenger.backend.message.toMessage
+import com.elenaibraeva.familymessenger.backend.message.toResponse
 import com.elenaibraeva.familymessenger.backend.user.PublicUserResponse
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -83,15 +86,7 @@ class ChatRepository(private val jdbcClient: JdbcClient) {
                     avatarUrl = row.getString("avatar_url"),
                 )
             },
-            latestMessage = row.getObject("message_id", UUID::class.java)?.let { messageId ->
-                MessageResponse(
-                    id = messageId,
-                    chatId = chatId,
-                    senderId = row.getObject("sender_id", UUID::class.java),
-                    content = row.getString("content"),
-                    createdAt = row.getObject("message_created_at", OffsetDateTime::class.java),
-                )
-            },
+            latestMessage = row.getObject("message_id", UUID::class.java)?.let { row.toMessage().toResponse() },
             unreadCount = row.getLong("unread_count"),
             lastActivityAt = row.getObject("updated_at", OffsetDateTime::class.java),
         )
@@ -105,11 +100,11 @@ class ChatRepository(private val jdbcClient: JdbcClient) {
             SELECT chat.id, chat.type, chat.name, chat.updated_at,
                    participant.id AS participant_id, participant.first_name,
                    participant.last_name, participant.avatar_url,
-                   latest.id AS message_id, latest.sender_id, latest.content,
-                   latest.created_at AS message_created_at,
+                   $MESSAGE_FIELDS,
                    (
                        SELECT COUNT(*) FROM messages AS unread
                        WHERE unread.chat_id = chat.id AND unread.sender_id <> member.user_id
+                         AND unread.deleted_at IS NULL
                          AND unread.created_at >= COALESCE(marker.created_at, '-infinity'::timestamptz)
                          AND (marker.id IS NULL OR (unread.created_at, unread.id) > (marker.created_at, marker.id))
                    ) AS unread_count
@@ -121,12 +116,13 @@ class ChatRepository(private val jdbcClient: JdbcClient) {
             END
             LEFT JOIN messages AS marker ON marker.chat_id = chat.id AND marker.id = member.last_read_message_id
             LEFT JOIN LATERAL (
-                SELECT id, sender_id, content, created_at
+                SELECT *
                 FROM messages
                 WHERE chat_id = chat.id
                 ORDER BY created_at DESC, id DESC
                 LIMIT 1
-            ) AS latest ON TRUE
+            ) AS message ON TRUE
+            $MESSAGE_REPLY_JOINS
             WHERE member.user_id = :userId
         """.trimIndent()
     }
