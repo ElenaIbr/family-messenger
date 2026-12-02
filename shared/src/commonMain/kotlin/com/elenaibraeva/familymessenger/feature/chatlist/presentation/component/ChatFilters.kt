@@ -3,11 +3,13 @@ package com.elenaibraeva.familymessenger.feature.chatlist.presentation.component
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -20,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,32 +36,29 @@ fun ChatFilters(
     onFilterSelected: (ChatFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                )
-                .padding(4.dp)
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ChatFilter.entries.forEach { filter ->
-                ChatFilterItem(
-                    filter = filter,
-                    selected = selectedFilter == filter,
-                    onClick = { onFilterSelected(filter) }
-                )
-            }
+    Row(
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ChatFilter.entries.forEach { filter ->
+            ChatFilterPill(
+                text = when (filter) {
+                    ChatFilter.ALL -> "All"
+                    ChatFilter.UNREAD -> "Unread"
+                },
+                selected = selectedFilter == filter,
+                onClick = { onFilterSelected(filter) }
+            )
         }
     }
 }
 
 @Composable
-private fun ChatFilterItem(
-    filter: ChatFilter,
+private fun ChatFilterPill(
+    text: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -69,10 +67,10 @@ private fun ChatFilterItem(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary
         } else {
-            Color.Transparent
+            MaterialTheme.colorScheme.surfaceContainerLow
         },
         animationSpec = tween(200),
-        label = "Filter container color"
+        label = "Pill container color"
     )
 
     val contentColor by animateColorAsState(
@@ -82,32 +80,37 @@ private fun ChatFilterItem(
             MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = tween(200),
-        label = "Filter content color"
+        label = "Pill content color"
     )
 
     Box(
         modifier = modifier
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
-            .background(containerColor)
             .selectable(
                 selected = selected,
                 onClick = onClick,
                 role = Role.Tab
             )
-            .heightIn(min = 40.dp)
-            .padding(horizontal = 20.dp),
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        FMText(
-            text = when (filter) {
-                ChatFilter.ALL -> "All"
-                ChatFilter.UNREAD -> "Unread"
-            },
-            style = MaterialTheme.typography.labelLarge,
-            color = contentColor,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1
-        )
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(containerColor)
+                .heightIn(min = 36.dp)
+                .padding(horizontal = 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            FMText(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -139,7 +142,7 @@ private fun ChatFiltersDarkPreview() {
 )
 @Composable
 private fun ChatFiltersUnreadPreview() {
-    FamilyMessengerTheme {
+    FamilyMessengerTheme(darkTheme = false) {
         ChatFiltersPreviewContent(
             initialFilter = ChatFilter.UNREAD
         )

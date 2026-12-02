@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Badge
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,9 +40,9 @@ import com.elenaibraeva.familymessenger.core.designsystem.theme.FamilyMessengerT
 import com.elenaibraeva.familymessenger.feature.chatlist.presentation.model.ChatRowUiModel
 import com.elenaibraeva.familymessenger.generated.resources.Res
 import com.elenaibraeva.familymessenger.generated.resources.ic_delete
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
+import kotlin.math.roundToInt
 
 private enum class SwipePosition {
     Closed,
@@ -228,16 +227,6 @@ private fun ChatRowContent(
                 }
             }
         }
-
-        HorizontalDivider(
-            modifier = Modifier.padding(
-                start = 80.dp,
-                end = 16.dp
-            ),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant
-                .copy(alpha = 0.5f)
-        )
     }
 }
 

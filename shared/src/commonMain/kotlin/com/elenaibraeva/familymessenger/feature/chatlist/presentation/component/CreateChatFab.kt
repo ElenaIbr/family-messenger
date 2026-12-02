@@ -9,21 +9,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.elenaibraeva.familymessenger.core.designsystem.component.FMText
+import com.elenaibraeva.familymessenger.core.designsystem.theme.FamilyMessengerTheme
 import com.elenaibraeva.familymessenger.generated.resources.Res
 import com.elenaibraeva.familymessenger.generated.resources.ic_create_chat
 import org.jetbrains.compose.resources.painterResource
@@ -47,33 +50,51 @@ fun CreateChatFab(
                     painter = painterResource(
                         Res.drawable.ic_create_chat
                     ),
-                    contentDescription = null
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
                 )
             },
             text = {
-                Text("New chat")
+                FMText(
+                    text = "New chat",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
             },
             shape = RoundedCornerShape(16.dp),
             containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            elevation = FloatingActionButtonDefaults.elevation(
+                defaultElevation = 2.dp,
+                pressedElevation = 4.dp,
+                focusedElevation = 2.dp,
+                hoveredElevation = 4.dp
+            )
         )
     }
 }
 
-@Preview(name = "Create Chat FAB - Light", showBackground = true)
+@Preview(
+    name = "Create Chat FAB - Light",
+    showBackground = true
+)
 @Composable
 private fun CreateChatFabLightPreview() {
-    MaterialTheme {
+    FamilyMessengerTheme(darkTheme = false) {
         Box(modifier = Modifier.padding(24.dp)) {
             CreateChatFab(onClick = {})
         }
     }
 }
 
-@Preview(name = "Create Chat FAB - Dark", showBackground = true)
+@Preview(
+    name = "Create Chat FAB - Dark",
+    showBackground = true
+)
 @Composable
 private fun CreateChatFabDarkPreview() {
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    FamilyMessengerTheme(darkTheme = true) {
         Box(modifier = Modifier.padding(24.dp)) {
             CreateChatFab(onClick = {})
         }
@@ -83,9 +104,11 @@ private fun CreateChatFabDarkPreview() {
 @Preview(name = "Create Chat FAB - Interactive")
 @Composable
 private fun CreateChatFabInteractivePreview() {
-    var visible by remember { mutableStateOf(true) }
+    var visible by remember {
+        mutableStateOf(true)
+    }
 
-    MaterialTheme {
+    FamilyMessengerTheme {
         Column(
             modifier = Modifier.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -95,8 +118,12 @@ private fun CreateChatFabInteractivePreview() {
                 visible = visible
             )
 
-            Button(onClick = { visible = !visible }) {
-                Text(if (visible) "Hide FAB" else "Show FAB")
+            Button(
+                onClick = { visible = !visible }
+            ) {
+                FMText(
+                    text = if (visible) "Hide FAB" else "Show FAB"
+                )
             }
         }
     }

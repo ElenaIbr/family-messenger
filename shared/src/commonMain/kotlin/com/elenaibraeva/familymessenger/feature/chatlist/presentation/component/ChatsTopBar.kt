@@ -1,5 +1,6 @@
 package com.elenaibraeva.familymessenger.feature.chatlist.presentation.component
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,6 +20,7 @@ import com.elenaibraeva.familymessenger.core.designsystem.component.FMAvatar
 import com.elenaibraeva.familymessenger.core.designsystem.component.FMText
 import com.elenaibraeva.familymessenger.core.designsystem.theme.FamilyMessengerTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatsTopBar(
     avatarUrl: String?,
@@ -29,12 +31,16 @@ fun ChatsTopBar(
 ) {
     TopAppBar(
         modifier = modifier,
+        expandedHeight = 80.dp,
         title = {
-            Column {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 FMText(
                     text = "Chats",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 FMText(
@@ -58,12 +64,13 @@ fun ChatsTopBar(
                     imageUrl = avatarUrl,
                     initials = avatarInitials,
                     colorSeed = profileId,
-                    size = 44.dp
+                    size = 40.dp
                 )
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surface,
+            scrolledContainerColor = MaterialTheme.colorScheme.surface
         )
     )
 }

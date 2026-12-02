@@ -18,6 +18,9 @@ import com.elenaibraeva.familymessenger.feature.chatlist.presentation.ChatsScree
 import com.elenaibraeva.familymessenger.feature.chatlist.presentation.model.ChatRowUiModel
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 
 internal val navigationSavedStateConfiguration = SavedStateConfiguration {
     serializersModule = SerializersModule {
@@ -113,6 +116,8 @@ fun MainNavHost() {
     }
 
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
         bottomBar = {
             if (showBottomBar) {
                 MainBottomBar(
@@ -134,7 +139,10 @@ fun MainNavHost() {
         },
     ) { paddingValues ->
         NavDisplay(
-            modifier = Modifier.padding(paddingValues),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .consumeWindowInsets(paddingValues),
             backStack = backStack,
             entryProvider = entryProvider {
 
@@ -153,7 +161,7 @@ fun MainNavHost() {
                             // TODO: Implement chat deletion.
                         },
                         onProfileClick = {
-                            // TODO: Implement chat deletion.
+                            backStack.add(Destination.Main.Profile)
                         }
                     )
                 }

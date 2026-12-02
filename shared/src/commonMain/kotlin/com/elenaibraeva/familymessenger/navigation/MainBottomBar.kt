@@ -57,7 +57,7 @@ fun MainBottomBar(
                             Res.drawable.ic_nav_chats
                         ),
                         contentDescription = "Chats",
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(22.dp),
                         tint = Color.Unspecified,
                     )
                 }
@@ -80,7 +80,7 @@ fun MainBottomBar(
                         Res.drawable.ic_nav_profile
                     ),
                     contentDescription = "Profile",
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(22.dp),
                     tint = Color.Unspecified,
                 )
             },
