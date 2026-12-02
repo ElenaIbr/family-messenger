@@ -98,10 +98,27 @@ class AppViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                if (authState.value == currentUser) {
-                    _createProfileError.value =
-                        "Failed to create profile. Please try again."
+            } catch (_: Exception) {
+                if (authState.value != currentUser) return@launch
+
+                try {
+                    val existingProfile = profileRepository.getMe()
+
+                    if (authState.value != currentUser) return@launch
+
+                    if (existingProfile != null) {
+                        _profileState.value = ProfileState.Exists
+                    } else {
+                        _createProfileError.value =
+                            "Failed to create profile. Please try again."
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (authState.value == currentUser) {
+                        _createProfileError.value =
+                            "Couldn't confirm profile creation. Please retry."
+                    }
                 }
             } finally {
                 _isCreatingProfile.value = false
