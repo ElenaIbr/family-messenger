@@ -1,6 +1,10 @@
 package com.elenaibraeva.familymessenger.navigation
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -86,55 +90,99 @@ private val previewMessages = listOf(
     )
 )
 
+
 @Composable
 fun MainNavHost() {
     val backStack = rememberNavBackStack(
         configuration = navigationSavedStateConfiguration,
-        Destination.Main.Chats
+        Destination.Main.Chats,
     )
 
-    NavDisplay(
-        backStack = backStack,
-        entryProvider = entryProvider {
-            entry<Destination.Main.Chats> {
-                ChatsScreen(
-                    chats = previewChats,
-                    onChatClick = { chatId ->
-                        backStack.add(
-                            Destination.Main.Conversation(chatId)
-                        )
+    val currentDestination = backStack.lastOrNull()
+
+    val showBottomBar = when (currentDestination) {
+        Destination.Main.Chats,
+        Destination.Main.Profile -> true
+
+        else -> false
+    }
+
+    val selectedTab = when (currentDestination) {
+        Destination.Main.Profile -> MainTab.PROFILE
+        else -> MainTab.CHATS
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                MainBottomBar(
+                    selectedTab = selectedTab,
+                    unreadCount = 0,
+                    onTabSelected = { tab ->
+                        val destination = when (tab) {
+                            MainTab.CHATS -> Destination.Main.Chats
+                            MainTab.PROFILE -> Destination.Main.Profile
+                        }
+
+                        if (backStack.lastOrNull() != destination) {
+                            backStack.clear()
+                            backStack.add(destination)
+                        }
                     },
-                    onCreateChatClick = {
-                        backStack.add(Destination.Main.NewChat)
-                    },
-                    onDeleteChat = {
-                        // Not implemented yet.
-                    }
                 )
             }
+        },
+    ) { paddingValues ->
+        NavDisplay(
+            modifier = Modifier.padding(paddingValues),
+            backStack = backStack,
+            entryProvider = entryProvider {
 
-            entry<Destination.Main.Conversation> { destination ->
-                ConversationScreen(
-                    title = "Bob",
-                    messages = previewMessages,
-                    isLoading = false,
-                    isSending = false,
-                    onBackClick = {
-                        backStack.removeAt(backStack.lastIndex)
-                    },
-                    onSendMessage = {
-                        // Will connect to MessageApi next.
-                    }
-                )
-            }
+                entry<Destination.Main.Chats> {
+                    ChatsScreen(
+                        chats = previewChats,
+                        onChatClick = { chatId ->
+                            backStack.add(
+                                Destination.Main.Conversation(chatId)
+                            )
+                        },
+                        onCreateChatClick = {
+                            backStack.add(Destination.Main.NewChat)
+                        },
+                        onDeleteChat = {
+                            // TODO: Implement chat deletion.
+                        },
+                        onProfileClick = {
+                            // TODO: Implement chat deletion.
+                        }
+                    )
+                }
 
-            entry<Destination.Main.NewChat> {
-                androidx.compose.material3.Text("New chat")
-            }
+                entry<Destination.Main.Conversation> { destination ->
+                    ConversationScreen(
+                        title = "Bob",
+                        messages = previewMessages,
+                        isLoading = false,
+                        isSending = false,
+                        onBackClick = {
+                            if (backStack.size > 1) {
+                                backStack.removeAt(backStack.lastIndex)
+                            }
+                        },
+                        onSendMessage = {
+                            // TODO: Connect to MessageApi.
+                        },
+                    )
+                }
 
-            entry<Destination.Main.Profile> {
-                androidx.compose.material3.Text("Profile")
-            }
-        }
-    )
+                entry<Destination.Main.NewChat> {
+                    Text("New chat")
+                }
+
+                entry<Destination.Main.Profile> {
+                    Text("Profile")
+                }
+            },
+        )
+    }
 }

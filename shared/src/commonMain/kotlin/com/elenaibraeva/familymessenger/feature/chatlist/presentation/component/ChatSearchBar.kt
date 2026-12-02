@@ -96,7 +96,7 @@ private fun ChatSearchBarContent(
                     .defaultMinSize(minHeight = 52.dp)
                     .background(backgroundColor, SearchBarShape)
                     .border(
-                        width = if (isActive) 2.dp else 1.dp,
+                        width = 1.dp,
                         color = borderColor,
                         shape = SearchBarShape
                     )

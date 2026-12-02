@@ -1,8 +1,6 @@
-
 package com.elenaibraeva.familymessenger.feature.chatlist.presentation.component
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -13,10 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,32 +29,34 @@ import com.elenaibraeva.familymessenger.generated.resources.ic_create_chat
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
-fun CreateChatFab(onClick: () -> Unit, modifier: Modifier = Modifier, visible: Boolean = true) {
+fun CreateChatFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    visible: Boolean = true
+) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(220)) +
-            scaleIn(
-                initialScale = 0.8f,
-                animationSpec = tween(220)
-            ),
-        exit = fadeOut(animationSpec = tween(150)) +
-            scaleOut(
-                targetScale = 0.8f,
-                animationSpec = tween(150)
-            ),
-        modifier = modifier
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(),
+        exit = fadeOut() + scaleOut()
     ) {
-        FloatingActionButton(
+        ExtendedFloatingActionButton(
             onClick = onClick,
+            icon = {
+                Icon(
+                    painter = painterResource(
+                        Res.drawable.ic_create_chat
+                    ),
+                    contentDescription = null
+                )
+            },
+            text = {
+                Text("New chat")
+            },
             shape = RoundedCornerShape(16.dp),
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
-        ) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_create_chat),
-                contentDescription = "Create new chat"
-            )
-        }
+        )
     }
 }
 
@@ -64,9 +65,7 @@ fun CreateChatFab(onClick: () -> Unit, modifier: Modifier = Modifier, visible: B
 private fun CreateChatFabLightPreview() {
     MaterialTheme {
         Box(modifier = Modifier.padding(24.dp)) {
-            CreateChatFab(
-                onClick = {}
-            )
+            CreateChatFab(onClick = {})
         }
     }
 }
@@ -74,13 +73,9 @@ private fun CreateChatFabLightPreview() {
 @Preview(name = "Create Chat FAB - Dark", showBackground = true)
 @Composable
 private fun CreateChatFabDarkPreview() {
-    MaterialTheme(
-        colorScheme = androidx.compose.material3.darkColorScheme()
-    ) {
+    MaterialTheme(colorScheme = darkColorScheme()) {
         Box(modifier = Modifier.padding(24.dp)) {
-            CreateChatFab(
-                onClick = {}
-            )
+            CreateChatFab(onClick = {})
         }
     }
 }
@@ -100,9 +95,7 @@ private fun CreateChatFabInteractivePreview() {
                 visible = visible
             )
 
-            Button(
-                onClick = { visible = !visible }
-            ) {
+            Button(onClick = { visible = !visible }) {
                 Text(if (visible) "Hide FAB" else "Show FAB")
             }
         }

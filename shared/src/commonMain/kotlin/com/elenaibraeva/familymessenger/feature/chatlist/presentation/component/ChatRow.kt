@@ -11,33 +11,32 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.elenaibraeva.familymessenger.core.designsystem.component.FMAvatar
+import com.elenaibraeva.familymessenger.core.designsystem.component.FMText
 import com.elenaibraeva.familymessenger.core.designsystem.theme.FamilyMessengerTheme
 import com.elenaibraeva.familymessenger.feature.chatlist.presentation.model.ChatRowUiModel
 import com.elenaibraeva.familymessenger.generated.resources.Res
@@ -61,7 +60,9 @@ fun ChatRow(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
-    val deleteWidthPx = with(density) { DeleteActionWidth.toPx() }
+    val deleteWidthPx = with(density) {
+        DeleteActionWidth.toPx()
+    }
     val scope = rememberCoroutineScope()
 
     val swipeState = remember {
@@ -99,7 +100,9 @@ fun ChatRow(
                     .heightIn(min = 80.dp)
             ) {
                 Icon(
-                    painter = painterResource(Res.drawable.ic_delete),
+                    painter = painterResource(
+                        Res.drawable.ic_delete
+                    ),
                     contentDescription = "Delete conversation",
                     tint = MaterialTheme.colorScheme.onError
                 )
@@ -124,7 +127,9 @@ fun ChatRow(
                 .clickable {
                     if (swipeState.currentValue == SwipePosition.Open) {
                         scope.launch {
-                            swipeState.animateTo(SwipePosition.Closed)
+                            swipeState.animateTo(
+                                SwipePosition.Closed
+                            )
                         }
                     } else {
                         onClick()
@@ -137,98 +142,153 @@ fun ChatRow(
 }
 
 @Composable
-private fun ChatRowContent(chat: ChatRowUiModel) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 80.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+private fun ChatRowContent(
+    chat: ChatRowUiModel
+) {
+    val hasUnreadMessages = chat.unreadCount > 0
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
     ) {
-        FMAvatar(
-            initials = chat.avatarInitials,
-            imageUrl = chat.avatarUrl,
-            size = 52.dp
-        )
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 80.dp)
+                .padding(
+                    horizontal = 16.dp,
+                    vertical = 12.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            FMAvatar(
+                initials = chat.avatarInitials,
+                imageUrl = chat.avatarUrl,
+                colorSeed = chat.id,
+                size = 52.dp
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = chat.title,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FMText(
+                        text = chat.title,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (hasUnreadMessages) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Medium
+                        },
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
-                Text(
-                    text = chat.formattedTime,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                    FMText(
+                        text = chat.formattedTime,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = chat.lastMessage,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FMText(
+                        text = chat.lastMessage,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (hasUnreadMessages) {
+                            FontWeight.Medium
+                        } else {
+                            FontWeight.Normal
+                        },
+                        color = if (hasUnreadMessages) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
-                if (chat.unreadCount > 0) {
-                    UnreadBadge(count = chat.unreadCount)
+                    if (hasUnreadMessages) {
+                        UnreadBadge(
+                            count = chat.unreadCount
+                        )
+                    }
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun UnreadBadge(count: Int) {
-    Box(
-        modifier = Modifier
-            .size(24.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = if (count > 99) "99+" else count.toString(),
-            color = MaterialTheme.colorScheme.onPrimary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
+        HorizontalDivider(
+            modifier = Modifier.padding(
+                start = 80.dp,
+                end = 16.dp
+            ),
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant
+                .copy(alpha = 0.5f)
         )
     }
 }
 
-@Preview(name = "Chat rows - Light", showBackground = true)
+@Composable
+private fun UnreadBadge(
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 0) return
+
+    Badge(
+        modifier = modifier.defaultMinSize(
+            minWidth = 22.dp,
+            minHeight = 22.dp
+        ),
+        containerColor = MaterialTheme.colorScheme.error,
+        contentColor = MaterialTheme.colorScheme.onError
+    ) {
+        FMText(
+            text = if (count > 99) {
+                "99+"
+            } else {
+                count.toString()
+            },
+            modifier = Modifier.padding(horizontal = 3.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onError,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Preview(
+    name = "Chat rows - Light",
+    showBackground = true
+)
 @Composable
 private fun ChatRowLightPreview() {
-    FamilyMessengerTheme {
+    FamilyMessengerTheme(darkTheme = false) {
         ChatRowPreviewContent()
     }
 }
 
-@Preview(name = "Chat rows - Dark", showBackground = true)
+@Preview(
+    name = "Chat rows - Dark",
+    showBackground = true
+)
 @Composable
 private fun ChatRowDarkPreview() {
-    FamilyMessengerTheme(
-        darkTheme = true
-    ) {
+    FamilyMessengerTheme(darkTheme = true) {
         ChatRowPreviewContent()
     }
 }
@@ -285,7 +345,7 @@ private fun ChatRowPreviewContent() {
                 avatarUrl = null,
                 avatarInitials = "LC",
                 lastMessage = "This is a very long message that should be truncated " +
-                    "because it does not fit in the conversation list",
+                        "because it does not fit in the conversation list",
                 formattedTime = "12:45",
                 unreadCount = 105
             ),
