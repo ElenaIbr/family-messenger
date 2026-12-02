@@ -1,6 +1,8 @@
 package com.elenaibraeva.familymessenger.navigation
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
@@ -15,7 +17,17 @@ fun AuthNavHost() {
     )
 
     NavDisplay(
+        modifier = Modifier.fillMaxSize(),
         backStack = backStack,
+        transitionSpec = {
+            NavigationTransitions.forward()
+        },
+        popTransitionSpec = {
+            NavigationTransitions.backward()
+        },
+        predictivePopTransitionSpec = {
+            NavigationTransitions.backward()
+        },
         entryProvider = entryProvider {
             entry<Destination.Auth.EmailEntry> {
                 EmailEntryRoute(

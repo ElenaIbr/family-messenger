@@ -93,12 +93,11 @@ private val previewMessages = listOf(
     )
 )
 
-
 @Composable
 fun MainNavHost() {
     val backStack = rememberNavBackStack(
         configuration = navigationSavedStateConfiguration,
-        Destination.Main.Chats,
+        Destination.Main.Chats
     )
 
     val currentDestination = backStack.lastOrNull()
@@ -133,10 +132,10 @@ fun MainNavHost() {
                             backStack.clear()
                             backStack.add(destination)
                         }
-                    },
+                    }
                 )
             }
-        },
+        }
     ) { paddingValues ->
         NavDisplay(
             modifier = Modifier
@@ -144,6 +143,15 @@ fun MainNavHost() {
                 .padding(paddingValues)
                 .consumeWindowInsets(paddingValues),
             backStack = backStack,
+            transitionSpec = {
+                NavigationTransitions.forward()
+            },
+            popTransitionSpec = {
+                NavigationTransitions.backward()
+            },
+            predictivePopTransitionSpec = {
+                NavigationTransitions.backward()
+            },
             entryProvider = entryProvider {
 
                 entry<Destination.Main.Chats> {
@@ -155,18 +163,22 @@ fun MainNavHost() {
                             )
                         },
                         onCreateChatClick = {
-                            backStack.add(Destination.Main.NewChat)
+                            backStack.add(
+                                Destination.Main.NewChat
+                            )
                         },
                         onDeleteChat = {
                             // TODO: Implement chat deletion.
                         },
                         onProfileClick = {
-                            backStack.add(Destination.Main.Profile)
+                            backStack.add(
+                                Destination.Main.Profile
+                            )
                         }
                     )
                 }
 
-                entry<Destination.Main.Conversation> { destination ->
+                entry<Destination.Main.Conversation> {
                     ConversationScreen(
                         title = "Bob",
                         messages = previewMessages,
@@ -174,12 +186,14 @@ fun MainNavHost() {
                         isSending = false,
                         onBackClick = {
                             if (backStack.size > 1) {
-                                backStack.removeAt(backStack.lastIndex)
+                                backStack.removeAt(
+                                    backStack.lastIndex
+                                )
                             }
                         },
                         onSendMessage = {
                             // TODO: Connect to MessageApi.
-                        },
+                        }
                     )
                 }
 
@@ -190,7 +204,7 @@ fun MainNavHost() {
                 entry<Destination.Main.Profile> {
                     Text("Profile")
                 }
-            },
+            }
         )
     }
 }
