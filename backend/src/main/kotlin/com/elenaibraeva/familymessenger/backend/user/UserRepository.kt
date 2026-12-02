@@ -63,6 +63,37 @@ class UserRepository(private val jdbcClient: JdbcClient) {
             .single()
     }
 
+    fun search(
+        query: String,
+        excludeUserId: UUID,
+        limit: Int = 20,
+    ): List<User> {
+        val normalizedQuery = query.trim()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+
+        return jdbcClient.sql(
+            """
+        SELECT *
+        FROM users
+        WHERE id <> :excludeUserId
+          AND (
+              first_name ILIKE :pattern
+              OR last_name ILIKE :pattern
+              OR display_name ILIKE :pattern
+          )
+        ORDER BY first_name, last_name, id
+        LIMIT :limit
+        """.trimIndent()
+        )
+            .param("excludeUserId", excludeUserId)
+            .param("pattern", "%$normalizedQuery%")
+            .param("limit", limit)
+            .query(userRowMapper)
+            .list()
+    }
+
     private val userRowMapper = RowMapper { rs, _ ->
         User(
             id = rs.getObject("id", UUID::class.java),

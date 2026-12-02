@@ -42,4 +42,24 @@ class UserService(
 
     fun findById(id: UUID): User? =
         userRepository.findById(id)
+
+    fun searchUsers(
+        currentUserId: UUID,
+        query: String,
+    ): List<PublicUserResponse> {
+        val normalizedQuery = query.trim()
+
+        if (normalizedQuery.length < 2) {
+            return emptyList()
+        }
+
+        require(normalizedQuery.length <= 100) {
+            "Search query is too long"
+        }
+
+        return userRepository.search(
+            query = normalizedQuery,
+            excludeUserId = currentUserId,
+        ).map { it.toPublicResponse() }
+    }
 }

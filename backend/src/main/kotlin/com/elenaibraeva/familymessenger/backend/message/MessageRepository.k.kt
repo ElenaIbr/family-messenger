@@ -10,32 +10,50 @@ import org.springframework.stereotype.Repository
 @Repository
 class MessageRepository(private val jdbcTemplate: JdbcTemplate) {
 
-    fun save(chatId: UUID, senderId: UUID, content: String): Message {
-        val id = UUID.randomUUID()
-
-        return jdbcTemplate.queryForObject(
+    fun save(
+        chatId: UUID,
+        senderId: UUID,
+        content: String,
+        clientMessageId: UUID = UUID.randomUUID()
+    ): Message {
+        val inserted = jdbcTemplate.query(
             """
-            INSERT INTO messages (id, chat_id, sender_id, content)
-            VALUES (?, ?, ?, ?)
-            RETURNING id, chat_id, sender_id, content, created_at
+            INSERT INTO messages (id, chat_id, sender_id, content, client_message_id)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT ON CONSTRAINT messages_client_message_key DO NOTHING
+            RETURNING id, chat_id, sender_id, content, created_at, client_message_id
             """.trimIndent(),
             { rs, _ -> rs.toMessage() },
-            id,
+            UUID.randomUUID(),
             chatId,
             senderId,
-            content
-        ) ?: error("Failed to save message")
+            content,
+            clientMessageId
+        ).singleOrNull()
+
+        // At READ COMMITTED this statement sees the winning row after a concurrent insert.
+        return inserted ?: jdbcTemplate.queryForObject(
+            """
+            SELECT id, chat_id, sender_id, content, created_at, client_message_id
+            FROM messages
+            WHERE chat_id = ? AND sender_id = ? AND client_message_id = ?
+            """.trimIndent(),
+            { rs, _ -> rs.toMessage() },
+            chatId,
+            senderId,
+            clientMessageId
+        )
     }
 
     fun findByChatId(chatId: UUID, limit: Int = 50, cursor: String? = null): MessagePage {
-        require(limit in 1..100)
+        require(limit in 1..200)
 
         val decodedCursor = cursor?.let(MessageCursor::decode)
 
         val sql = buildString {
             append(
                 """
-            SELECT id, chat_id, sender_id, content, created_at
+            SELECT id, chat_id, sender_id, content, created_at, client_message_id
             FROM messages
             WHERE chat_id = ?
                 """.trimIndent()
@@ -96,6 +114,7 @@ class MessageRepository(private val jdbcTemplate: JdbcTemplate) {
         chatId = getObject("chat_id", UUID::class.java),
         senderId = getObject("sender_id", UUID::class.java),
         content = getString("content"),
-        createdAt = getObject("created_at", OffsetDateTime::class.java)
+        createdAt = getObject("created_at", OffsetDateTime::class.java),
+        clientMessageId = getObject("client_message_id", UUID::class.java)
     )
 }

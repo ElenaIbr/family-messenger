@@ -33,3 +33,16 @@ fun User.toResponse(): UserResponse =
         updatedAt = updatedAt,
     )
 
+data class PublicUserResponse(
+    val id: UUID,
+    val firstName: String,
+    val lastName: String?,
+    val avatarUrl: String?,
+)
+
+fun User.toPublicResponse() = PublicUserResponse(
+    id = id,
+    firstName = firstName,
+    lastName = lastName,
+    avatarUrl = avatarUrl,
+)

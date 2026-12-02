@@ -31,7 +31,7 @@ class MessageRepositoryIntegrationTest {
         val chatId = UUID.randomUUID()
 
         jdbcTemplate.update(
-            "INSERT INTO users (id, display_name) VALUES (?, ?), (?, ?)",
+            "INSERT INTO users (id, display_name, first_name) VALUES (?, ?, 'Alice'), (?, ?, 'Bob')",
             aliceId,
             "Alice",
             bobId,
@@ -41,7 +41,7 @@ class MessageRepositoryIntegrationTest {
         jdbcTemplate.update(
             "INSERT INTO chats (id, type) VALUES (?, ?)",
             chatId,
-            "DIRECT"
+            "GROUP"
         )
 
         jdbcTemplate.update(
@@ -52,12 +52,16 @@ class MessageRepositoryIntegrationTest {
             bobId
         )
 
+        val clientId = UUID.randomUUID()
         val saved = repository.save(
             chatId = chatId,
             senderId = aliceId,
-            content = "Hello, Bob!"
+            content = "Hello, Bob!",
+            clientMessageId = clientId
         )
 
+        assertEquals(clientId, saved.clientMessageId)
+        assertEquals(saved, repository.save(chatId, aliceId, "Retried text", clientId))
         assertNotNull(saved.id)
         assertEquals(chatId, saved.chatId)
         assertEquals(aliceId, saved.senderId)
@@ -95,7 +99,7 @@ class MessageRepositoryIntegrationTest {
         val chatId = UUID.randomUUID()
 
         jdbcTemplate.update(
-            "INSERT INTO users (id, display_name) VALUES (?, ?), (?, ?)",
+            "INSERT INTO users (id, display_name, first_name) VALUES (?, ?, 'Alice'), (?, ?, 'Bob')",
             aliceId,
             "Alice",
             bobId,
@@ -105,7 +109,7 @@ class MessageRepositoryIntegrationTest {
         jdbcTemplate.update(
             "INSERT INTO chats (id, type) VALUES (?, ?)",
             chatId,
-            "DIRECT"
+            "GROUP"
         )
 
         jdbcTemplate.update(
@@ -116,46 +120,22 @@ class MessageRepositoryIntegrationTest {
             bobId
         )
 
-        repeat(5) { index ->
-            repository.save(
-                chatId = chatId,
-                senderId = aliceId,
-                content = "Message $index"
-            )
-        }
-
-        val firstPage = repository.findByChatId(
-            chatId = chatId,
-            limit = 2
+        jdbcTemplate.update(
+            """
+            INSERT INTO messages (id, chat_id, sender_id, content, client_message_id, created_at)
+            SELECT gen_random_uuid(), ?, ?, 'Message ' || n, gen_random_uuid(), NOW()
+            FROM generate_series(1, 205) AS n
+            """.trimIndent(),
+            chatId, aliceId
         )
 
-        assertEquals(2, firstPage.items.size)
+        val firstPage = repository.findByChatId(chatId, limit = 200)
+        assertEquals(200, firstPage.items.size)
         assertNotNull(firstPage.nextCursor)
 
-        val secondPage = repository.findByChatId(
-            chatId = chatId,
-            limit = 2,
-            cursor = firstPage.nextCursor
-        )
-
-        assertEquals(2, secondPage.items.size)
-        assertNotNull(secondPage.nextCursor)
-
-        val thirdPage = repository.findByChatId(
-            chatId = chatId,
-            limit = 2,
-            cursor = secondPage.nextCursor
-        )
-
-        assertEquals(1, thirdPage.items.size)
-        assertEquals(null, thirdPage.nextCursor)
-
-        val allIds = (
-            firstPage.items +
-                secondPage.items +
-                thirdPage.items
-            ).map { it.id }
-
-        assertEquals(5, allIds.distinct().size)
+        val secondPage = repository.findByChatId(chatId, limit = 200, cursor = firstPage.nextCursor)
+        assertEquals(5, secondPage.items.size)
+        assertEquals(null, secondPage.nextCursor)
+        assertEquals(205, (firstPage.items + secondPage.items).map { it.id }.distinct().size)
     }
 }
