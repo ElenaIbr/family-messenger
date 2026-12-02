@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException
 class ChatService(
     private val chatRepository: ChatRepository,
     private val userRepository: UserRepository,
+    private val chatMemberRepository: ChatMemberRepository,
 ) {
 
     fun listChats(userId: UUID): List<ChatResponse> = chatRepository.findAllForMember(userId)
@@ -36,6 +37,17 @@ class ChatService(
         val chatId = insertedId ?: chatRepository.findDirectChatId(userId, participantId)
         val chat = checkNotNull(chatRepository.findForMember(chatId, userId))
         return DirectChatResult(chat, created = insertedId != null)
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    fun markRead(chatId: UUID, userId: UUID, messageId: UUID): ReadStateResponse {
+        if (!chatMemberRepository.lockMembership(chatId, userId)) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND, "Chat not found")
+        }
+
+        val lastReadMessageId = chatMemberRepository.advanceReadMarker(chatId, userId, messageId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found in chat")
+        return ReadStateResponse(chatId, lastReadMessageId)
     }
 
     fun getChat(userId: UUID, chatId: UUID): ChatResponse {

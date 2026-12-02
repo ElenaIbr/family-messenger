@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -181,6 +182,167 @@ class ChatApiIntegrationTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.unreadCount").value(1))
     }
+
+    @Test
+    fun `sends a message and preserves chat activity and the response on retry or conflict`() {
+        val alice = register("Alice")
+        val bob = register("Bob")
+        val chatId = createChat(alice, bob)
+        val clientId = UUID.randomUUID()
+
+        val initial = sendMessage(alice, chatId, clientId, "Hello Bob")
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.senderId").value(alice.toString()))
+            .andExpect(jsonPath("$.chatId").value(chatId.toString()))
+            .andExpect(jsonPath("$.content").value("Hello Bob"))
+            .andReturn().response.contentAsString
+        val persisted = jsonMapper.readTree(initial)
+        val createdAt = OffsetDateTime.parse(persisted.path("createdAt").asString())
+        assertEquals(createdAt.toInstant(), chatActivity(chatId)?.toInstant())
+
+        val replay = sendMessage(alice, chatId, clientId, "Hello Bob")
+            .andExpect(status().isCreated)
+            .andReturn().response.contentAsString
+        assertEquals(persisted, jsonMapper.readTree(replay))
+
+        sendMessage(alice, chatId, clientId, "Different content").andExpect(status().isConflict)
+        assertEquals(createdAt.toInstant(), chatActivity(chatId)?.toInstant())
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM messages WHERE chat_id = ?", Int::class.java, chatId))
+    }
+
+    @Test
+    fun `requires membership for message and read APIs and rejects invalid text`() {
+        val alice = register("Alice")
+        val bob = register("Bob")
+        val outsider = register("Outsider")
+        val chatId = createChat(alice, bob)
+        val clientId = UUID.randomUUID()
+
+        mvc.perform(get("/api/v1/chats/{chatId}/messages", chatId)).andExpect(status().isUnauthorized)
+        mvc.perform(post("/api/v1/chats/{chatId}/messages", chatId)).andExpect(status().isUnauthorized)
+        mvc.perform(put("/api/v1/chats/{chatId}/read", chatId)).andExpect(status().isUnauthorized)
+        sendMessage(outsider, chatId, clientId, "Hello").andExpect(status().isNotFound)
+        history(outsider, chatId).andExpect(status().isNotFound)
+        markRead(outsider, chatId, UUID.randomUUID()).andExpect(status().isNotFound)
+        sendMessage(alice, chatId, clientId, " \t\n").andExpect(status().isBadRequest)
+        sendMessage(alice, chatId, clientId, "x".repeat(4001)).andExpect(status().isBadRequest)
+        history(alice, chatId)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items").isEmpty)
+            .andExpect(jsonPath("$.nextCursor").isEmpty)
+        sendMessage(alice, chatId, clientId, "😀".repeat(4000)).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `paginates tied timestamps with the default and maximum page sizes`() {
+        val alice = register("Alice")
+        val bob = register("Bob")
+        val chatId = createChat(alice, bob)
+        jdbc.update(
+            """
+            INSERT INTO messages (id, chat_id, sender_id, content, created_at, client_message_id)
+            SELECT gen_random_uuid(), ?, ?, 'Message ' || n, NOW(), gen_random_uuid()
+            FROM generate_series(1, 202) AS n
+            """.trimIndent(),
+            chatId, bob
+        )
+        history(alice, chatId).andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(50))
+        history(alice, chatId, limit = 201).andExpect(status().isBadRequest)
+        history(alice, chatId, cursor = "invalid").andExpect(status().isBadRequest)
+        val invalidDate = java.util.Base64.getUrlEncoder().encodeToString("invalid|$chatId".toByteArray())
+        history(alice, chatId, cursor = invalidDate).andExpect(status().isBadRequest)
+
+        val first = history(alice, chatId, limit = 200)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items.length()").value(200))
+            .andReturn().response.contentAsString.let(jsonMapper::readTree)
+        val second = history(alice, chatId, cursor = first.path("nextCursor").asString())
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.items.length()").value(2))
+            .andExpect(jsonPath("$.nextCursor").isEmpty)
+            .andReturn().response.contentAsString.let(jsonMapper::readTree)
+
+        val actual = (first.path("items").toList() + second.path("items").toList())
+            .map { UUID.fromString(it.path("id").asString()) }
+        val expected = jdbc.queryForList(
+            "SELECT id FROM messages WHERE chat_id = ? ORDER BY created_at DESC, id DESC",
+            UUID::class.java, chatId,
+        )
+        assertEquals(expected, actual)
+    }
+
+    @Test
+    fun `read state advances only for the caller and updates chat list unread counts`() {
+        val alice = register("Alice")
+        val bob = register("Bob")
+        val carol = register("Carol")
+        val chatId = createChat(alice, bob)
+        val otherChat = createChat(alice, carol)
+        val first = UUID.fromString("00000000-0000-0000-0000-000000000003")
+        val last = UUID.fromString("00000000-0000-0000-0000-000000000004")
+        val own = UUID.randomUUID()
+        val foreign = messages.save(otherChat, carol, "Other chat").id
+        jdbc.update(
+            """
+            INSERT INTO messages (id, chat_id, sender_id, content, created_at, client_message_id)
+            VALUES (?, ?, ?, 'From Bob', NOW(), gen_random_uuid()),
+                   (?, ?, ?, 'Also from Bob', NOW(), gen_random_uuid()),
+                   (?, ?, ?, 'From Alice', NOW(), gen_random_uuid())
+            """.trimIndent(),
+            first, chatId, bob, last, chatId, bob, own, chatId, alice,
+        )
+        expectUnread(alice, chatId, 2)
+        markRead(alice, chatId, foreign).andExpect(status().isNotFound)
+        markRead(alice, chatId, UUID.randomUUID()).andExpect(status().isNotFound)
+        markRead(alice, chatId, first)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.chatId").value(chatId.toString()))
+            .andExpect(jsonPath("$.lastReadMessageId").value(first.toString()))
+        expectUnread(alice, chatId, 1)
+        markRead(alice, chatId, last).andExpect(status().isOk)
+        markRead(alice, chatId, last)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.lastReadMessageId").value(last.toString()))
+        markRead(alice, chatId, first)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.lastReadMessageId").value(last.toString()))
+        expectUnread(alice, chatId, 0)
+        expectUnread(bob, chatId, 1)
+    }
+
+    private fun sendMessage(user: UUID, chat: UUID, clientId: UUID, text: String): ResultActions = mvc.perform(
+        post("/api/v1/chats/{chatId}/messages", chat)
+            .header(HttpHeaders.AUTHORIZATION, bearer(user))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(jsonMapper.writeValueAsString(mapOf("clientMessageId" to clientId, "content" to text)))
+    )
+
+    private fun history(user: UUID, chat: UUID, limit: Int? = null, cursor: String? = null): ResultActions {
+        val request = get("/api/v1/chats/{chatId}/messages", chat).header(HttpHeaders.AUTHORIZATION, bearer(user))
+        limit?.let { request.param("limit", it.toString()) }
+        cursor?.let { request.param("cursor", it) }
+        return mvc.perform(request)
+    }
+
+    private fun markRead(user: UUID, chat: UUID, message: UUID): ResultActions = mvc.perform(
+        put("/api/v1/chats/{chatId}/read", chat)
+            .header(HttpHeaders.AUTHORIZATION, bearer(user))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""{"lastReadMessageId":"$message"}""")
+    )
+
+    private fun expectUnread(user: UUID, chat: UUID, count: Int) {
+        val response = mvc.perform(get("/api/v1/chats").header(HttpHeaders.AUTHORIZATION, bearer(user)))
+            .andExpect(status().isOk)
+            .andReturn().response
+        val summary = jsonMapper.readTree(response.contentAsString)
+            .single { it.path("id").asString() == chat.toString() }
+        assertEquals(count, summary.path("unreadCount").asInt())
+    }
+
+    private fun chatActivity(chat: UUID): OffsetDateTime? = jdbc.queryForObject(
+        "SELECT updated_at FROM chats WHERE id = ?", OffsetDateTime::class.java, chat,
+    )
 
     private fun createChat(user: UUID, participant: UUID): UUID {
         val response = postDirect(user, participant)

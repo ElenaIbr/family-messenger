@@ -3,6 +3,7 @@ package com.elenaibraeva.familymessenger.backend.message
 
 import java.nio.charset.StandardCharsets
 import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
 import java.util.Base64
 import java.util.UUID
 
@@ -33,11 +34,12 @@ data class MessageCursor(val createdAt: OffsetDateTime, val id: UUID) {
                     id = UUID.fromString(parts[1])
                 )
             } catch (e: IllegalArgumentException) {
-                throw IllegalArgumentException(
-                    "Invalid message cursor",
-                    e
-                )
+                throw InvalidMessageCursorException(e)
+            } catch (e: DateTimeParseException) {
+                throw InvalidMessageCursorException(e)
             }
         }
     }
 }
+
+class InvalidMessageCursorException(cause: Throwable) : IllegalArgumentException("Invalid message cursor", cause)

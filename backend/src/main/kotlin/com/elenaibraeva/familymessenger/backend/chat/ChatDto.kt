@@ -16,3 +16,7 @@ data class ChatResponse(
     val unreadCount: Long,
     val lastActivityAt: OffsetDateTime,
 )
+
+data class MarkReadRequest(val lastReadMessageId: UUID)
+
+data class ReadStateResponse(val chatId: UUID, val lastReadMessageId: UUID)
